@@ -1,17 +1,12 @@
 ## Native macOS menus and prompts for the standalone file manager.
 from windy/common import Button
+import commands
+export commands
 
 {.compile("macmenus.m", "-fobjc-arc").}
 {.passL: "-framework AppKit".}
 
 type
-  LocalCommand* = enum
-    NoCommand, NewFolder, NewDocument, OpenSelection, RenameSelection,
-    TrashSelection, CopySelection, PasteHere, MoveHere, DuplicateSelection,
-    CopyPath, RevealSelection, SelectEverything, PreviewSelection, GoBack,
-    GoForward, GoUp, GoHome, GoToFolder, FindFiles, RefreshFolder, ToggleHidden,
-    ShowGrid, ShowList, OpenTerminal
-
   Shortcut = enum
     Command, ShiftCommand, OptionCommand, Plain
 
@@ -20,7 +15,7 @@ type
   ]
 
 const
-  Entries: array[LocalCommand, MenuEntry] = [
+  Entries: array[NoCommand .. OpenTerminal, MenuEntry] = [
     ("", ButtonUnknown, "", Plain),
     ("New Folder…", KeyN, "n", ShiftCommand),
     ("New File…", KeyN, "n", Command),

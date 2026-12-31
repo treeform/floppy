@@ -1,5 +1,24 @@
 import pixie, silky/atlas, browserassets
 
+when defined(windows):
+  import std/[os, strutils]
+
+  proc addWindowsFonts(regular, bold: Typeface) =
+    ## Use installed fonts for filenames outside Rubik's character set.
+    let fonts = getEnv("SystemRoot") / "Fonts"
+    for name in ["segoeui.ttf", "seguisym.ttf", "msyh.ttc", "malgun.ttf"]:
+      let path = fonts / name
+      if not fileExists(path): continue
+      try:
+        if name.endsWith(".ttc"):
+          let faces = readTypefaces(path)
+          if faces.len > 0: regular.fallbacks.add(faces[0])
+        else:
+          regular.fallbacks.add(readTypeface(path))
+      except PixieError:
+        discard # A missing or unsupported system font must not prevent startup.
+    bold.fallbacks = regular.fallbacks
+
 const
   Background* = rgbx(33, 36, 44, 255)
   Ink* = rgbx(242, 244, 250, 255)
@@ -12,16 +31,15 @@ proc desktopAssets*(): AtlasSources =
   const
     RegularData = staticRead("../../data/Rubik-Regular.ttf")
     BoldData = staticRead("../../data/Rubik-Bold.ttf")
-    DiskSvg = staticRead("../../data/floppy.svg")
   let
     regular = parseTtf(RegularData)
     bold = parseTtf(BoldData)
+  when defined(windows): addWindowsFonts(regular, bold)
   for (name, size, face) in [
     ("Default", 14, regular), ("Small", 13, regular),
-    ("Section", 12, bold), ("Heading", 18, bold), ("Title", 22, bold)]:
+    ("Section", 12, bold), ("Heading", 18, bold)]:
     result.addFont(face, name, size.float32, dynamic = true)
   result.addBrowserAssets()
-  result.addSvg("disk", DiskSvg, vec2(36))
   for (name, color, radius) in [
     ("frame", "none", 0), ("textbox.disabled", "none", 0),
     ("textbox", "#2E333F", 8), ("tooltip", "#414A5E", 6),
@@ -43,6 +61,7 @@ proc desktopAssets*(): AtlasSources =
     ("trash", "M2 5H18M7 5V2H13V5M4 5L5 18H15L16 5M8 8V15M12 8V15"),
     ("preview", "M1 10Q10 -3 19 10Q10 23 1 10ZM7 10A3 3 0 1 0 13 10A3 3 0 1 0 7 10"),
     ("find", "M2 8A6 6 0 1 1 14 8A6 6 0 1 1 2 8M12.5 12.5L18 18"),
+    ("close", "M5 5L15 15M15 5L5 15"),
     ("ascending", "M6 12L10 8L14 12")
   ]:
     result.addSvg("local." & name, "<svg viewBox='0 0 20 20'><path fill='none' " &

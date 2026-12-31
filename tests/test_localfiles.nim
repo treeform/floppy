@@ -2,9 +2,17 @@ import
   std/[os, sequtils, tempfiles],
   ../src/floppy/[directoryfiles, localfiles]
 
-proc chflags(path: cstring, flags: cuint): cint
-    {.importc, header: "<sys/stat.h>".}
-var Hidden {.importc: "UF_HIDDEN", header: "<sys/stat.h>".}: cuint
+when defined(windows):
+  import std/winlean, ../src/floppy/winfiles
+  proc hide(path: string) =
+    doAssert setFileAttributesW(newWideCString(path), FILE_ATTRIBUTE_HIDDEN) != 0
+else:
+  proc chflags(path: cstring, flags: cuint): cint
+      {.importc, header: "<sys/stat.h>".}
+  var Hidden {.importc: "UF_HIDDEN", header: "<sys/stat.h>".}: cuint
+
+  proc hide(path: string) =
+    doAssert chflags(path.cstring, Hidden) == 0
 
 proc testListing() =
   let root = createTempDir("floppy-local-", "")
@@ -17,8 +25,11 @@ proc testListing() =
   writeFile(root / "Café.txt", "utf8")
   writeFile(root / ".dot", "")
   writeFile(root / "Hidden", "")
-  doAssert chflags((root / "Hidden").cstring, Hidden) == 0
+  hide(root / "Hidden")
   createSymlink(root / "Folder", root / "Link")
+  defer:
+    when defined(windows):
+      discard removeDirectoryW(newWideCString(root / "Link"))
   createSymlink(root / "absent", root / "Broken")
   let
     listing = readLocalDirectory(root / "Folder" / "..", false)
@@ -27,12 +38,26 @@ proc testListing() =
   doAssert listing.path == root and listing.parent == root.parentDir
   doAssert not listing.truncated and entries.len == 7, $names
   doAssert ".dot" notin names and "Hidden" notin names and "not listed" notin names
-  doAssert entries.filterIt(it.directory).len == 2
+  doAssert entries.filterIt(it.directory).len == (when defined(windows): 3 else: 2)
   doAssert entries[names.find("Folder")].directory
   doAssert entries[names.find("Link")].directory
   doAssert entries[names.find("Link")].path == root / "Link"
   doAssert not entries[names.find("Broken")].directory
-  doAssert entries[names.find("Sample.app")].kindLabel == "Application"
+  when defined(windows):
+    doAssert entries[names.find("Sample.app")].directory
+    let drive = root[0 .. 1] & "\\"
+    doAssert readLocalDirectory(drive, false).parent == ""
+    doAssert folderParent(drive / "test") == drive
+    doAssert navigationPath(r"D:\some\folder", r"\work") == r"D:\work"
+    doAssert navigationPath(r"D:\some\folder", r"C:/work") == r"C:\work"
+    doAssert navigationPath(r"\\server\share\child", "/work") == r"\\server\share\work"
+    doAssert fullPath(navigationPath(root / "Folder", "..")) == root
+    doAssert fullPath(drive[0..1]) == drive
+    doAssert fullPath(drive & "..") == drive
+    doAssert folderParent(r"\\server\share") == ""
+    doAssert folderParent(r"\\server\share\test") == r"\\server\share"
+  else:
+    doAssert entries[names.find("Sample.app")].kindLabel == "Application"
   doAssert entries[names.find("file 10.txt")].size == 3
   doAssert entries[names.find("file 10.txt")].modified > 0
   let all = readLocalDirectory(root, true).entries.mapIt(it.name)

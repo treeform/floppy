@@ -1,5 +1,6 @@
 import std/[os, tempfiles]
 import ../src/floppy/fileops
+when defined(windows): import std/strutils
 
 # Exercise real files only within a fresh fixture, never the user's pasteboard,
 # Finder, default applications, or Trash.
@@ -19,7 +20,7 @@ template rejects(operation: untyped) =
       operation
     except CatchableError:
       rejected = true
-    doAssert rejected
+    doAssert rejected, astToStr(operation)
 
 doAssert first.readFile == ""
 first.writeFile("first")
@@ -77,4 +78,24 @@ rejects: transferItems(@[folder], inside, cut = false)
 rejects: trashItems(@["relative"])
 rejects: trashItems(@[root / "missing"])
 rejects: writeClipboard(@["relative"])
+when defined(windows):
+  for invalid in [r"sub\name", r"C:local", "a:b", "name.", "file ", "CON",
+      "con.txt", "nuL", "aux", "COM1.txt", "LPT²", "name?", "a|b", "a\nb"]:
+    rejects: discard createFolder(source, invalid)
+    rejects: discard createDocument(source, invalid)
+    rejects: discard renameItem(inside, invalid)
+  rejects: writeClipboard(@[r"\incomplete"])
+  rejects: writeClipboard(@[r"C:relative"])
+  rejects: transferItems(@[alias], dest, cut = false)
+  doAssert not (dest / alias.extractFilename).dirExists
+  let
+    other = createFolder(root, "other")
+    upper = createDocument(source, "Report.txt")
+    lower = createDocument(other, "report.TXT")
+  rejects: transferItems(@[upper, lower], dest, cut = true)
+  doAssert upper.fileExists and lower.fileExists
+  let updated = renameItem(upper, "REPORT.txt")
+  doAssert updated.fileExists
+  rejects: transferItems(@[folder], nested.toUpperAscii, cut = false)
+
 echo "File operation tests passed."

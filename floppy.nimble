@@ -1,6 +1,6 @@
 version = "0.1.0"
 author = "treeform"
-description = "A macOS file manager and embeddable Silky file browser."
+description = "A Windows and macOS file manager and embeddable Silky file browser."
 license = "MIT"
 srcDir = "src"
 binDir = "bin"

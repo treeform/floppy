@@ -1,20 +1,27 @@
-## Standalone macOS host. No path from an embedded browser reaches this module.
+## Standalone desktop host. No path from an embedded browser reaches this module.
 import
-  std/[os, osproc, sequtils, sets, strutils, tables],
+  std/[os, sequtils, sets, strutils, tables],
   pixie, silky, vmath,
   desktopassets, desktopviews, directoryfiles, filebrowserviews,
-  fileops, localjobs, macdrag, macmenus, selections
+  fileops, localjobs, selections
 
-{.compile: "folderwatch.m".}
-proc watch(path: cstring) {.importc: "floppyWatch".}
-proc folderChanged(): bool {.importc: "floppyFolderChanged".}
+when defined(windows):
+  import winfiles, winmenus, winshell, winwatch
+else:
+  import std/osproc, macdrag, macmenus
+  {.compile: "folderwatch.m".}
+  proc watch(path: cstring) {.importc: "floppyWatch".}
+  proc folderChanged(): bool {.importc: "floppyFolderChanged".}
 
 type Desktop = ref object
   window: Window
   sk: Silky
   view: DesktopView
   worker: Worker
-  preview: Process
+  when defined(macosx):
+    preview: Process
+  else:
+    cutSequence: uint32
   dropped: seq[string]
   drawing, done: bool
 
@@ -27,7 +34,7 @@ proc submit(app: Desktop, kind: JobKind, paths: seq[string] = @[],
     of ReadFolder, ReadBranch: "Reading folder…"
     of Copy: "Copying items…"
     of Move: "Moving items…"
-    of Trash: "Moving to Trash…"
+    of Trash: TrashStatus
     else: "Updating folder…"
   app.view.browser.error.setLen(0)
   app.view.browser.loading = true
@@ -40,14 +47,22 @@ proc navigate(app: Desktop, path: string, branch = false) =
   app.sk.leaveEditor(app.window)
   let
     folder = app.view.browser.listing.path
-    expanded = path.expandTilde
-    target = if expanded.isAbsolute or folder.len == 0: expanded else: folder / expanded
+    target =
+      when defined(windows):
+        navigationPath(folder, path)
+      else:
+        let expanded = path.expandTilde
+        if expanded.isAbsolute or folder.len == 0: expanded else: folder / expanded
   app.submit(if branch: ReadBranch else: ReadFolder, target = target)
 
 proc receive(app: Desktop) =
   var reply: Reply
   if not app.worker.poll(reply): return
   app.view.browser.loading = false
+  when defined(windows):
+    if reply.kind == Move and app.cutSequence != 0:
+      if reply.error.len == 0: finishCut(app.cutSequence)
+      app.cutSequence = 0
   if reply.readError.len > 0:
     app.view.browser.error = reply.readError
     if app.view.browser.listing.path.len > 0:
@@ -56,16 +71,19 @@ proc receive(app: Desktop) =
     app.sk.setListing(app.view, move(reply.listing), reply.kind == ReadBranch, reply.focus)
     app.view.browser.error = reply.error
     let folder = app.view.browser.listing.path
-    if reply.kind != ReadBranch: watch(folder.cstring)
-    app.window.title = (if folder == "/": "/" else: folder.lastPathPart) & " — Floppy"
+    if reply.kind != ReadBranch:
+      when defined(windows): watch(folder)
+      else: watch(folder.cstring)
+    app.window.title = (if folder == "/": "/" else: folder.folderTitle) & " — Floppy"
   app.sk.requestFrame()
 
-proc stopPreview(app: Desktop) =
-  if app.preview != nil:
-    if app.preview.running: app.preview.terminate()
-    discard app.preview.waitForExit()
-    app.preview.close()
-    app.preview = nil
+when defined(macosx):
+  proc stopPreview(app: Desktop) =
+    if app.preview != nil:
+      if app.preview.running: app.preview.terminate()
+      discard app.preview.waitForExit()
+      app.preview.close()
+      app.preview = nil
 
 proc dispatch(app: Desktop, cmd: LocalCommand) =
   if cmd == NoCommand or app.worker.busy: return
@@ -73,13 +91,13 @@ proc dispatch(app: Desktop, cmd: LocalCommand) =
   template folder: untyped = v.browser.listing.path
   let count = v.selection.indices.len
   if count == 0 and cmd in {OpenSelection, PreviewSelection, RenameSelection,
-      TrashSelection, CopySelection, DuplicateSelection, CopyPath, RevealSelection}: return
+      TrashSelection, CopySelection, CutSelection, DuplicateSelection, CopyPath, RevealSelection}: return
   app.sk.requestFrame()
   v.browser.error.setLen(0)
   case cmd
   of NoCommand: discard
-  of FindFiles, GoToFolder:
-    app.sk.selectField(app.window, if cmd == FindFiles: SearchField else: PathField)
+  of FindFiles: app.sk.openSearch(app.window, v)
+  of GoToFolder: app.sk.selectField(app.window, PathField)
   of GoBack:
     if v.history.back.len > 0: app.navigate(v.history.back[^1])
   of GoForward:
@@ -103,19 +121,25 @@ proc dispatch(app: Desktop, cmd: LocalCommand) =
     else:
       for path in v.selectedPaths: openItem(path)
   of PreviewSelection:
-    if app.preview != nil:
-      app.stopPreview()
+    when defined(windows):
+      if count == 1: showProperties(v.selectedPaths[0])
     else:
-      app.preview = startProcess("/usr/bin/qlmanage", args = @["-p"] & v.selectedPaths,
-        options = {poParentStreams})
+      if app.preview != nil:
+        app.stopPreview()
+      else:
+        app.preview = startProcess("/usr/bin/qlmanage", args = @["-p"] & v.selectedPaths,
+          options = {poParentStreams})
   of RevealSelection: revealItems(v.selectedPaths)
   of OpenTerminal:
     if folder.len > 0:
-      let process = startProcess("/usr/bin/open", args = ["-a", "Terminal", folder],
-        options = {poParentStreams})
-      defer: process.close()
-      if process.waitForExit() != 0:
-        raise newException(IOError, "Could not open Terminal.")
+      when defined(windows):
+        openTerminalHere(folder)
+      else:
+        let process = startProcess("/usr/bin/open", args = ["-a", "Terminal", folder],
+          options = {poParentStreams})
+        defer: process.close()
+        if process.waitForExit() != 0:
+          raise newException(IOError, "Could not open Terminal.")
   of NewFolder, NewDocument:
     if folder.len > 0:
       let
@@ -133,15 +157,17 @@ proc dispatch(app: Desktop, cmd: LocalCommand) =
     let paths = v.selectedPaths
     if confirmTrash(paths.mapIt(it.extractFilename)):
       app.submit(Trash, paths)
-  of CopySelection: writeClipboard(v.selectedPaths)
+  of CopySelection, CutSelection: writeClipboard(v.selectedPaths, cmd == CutSelection)
   of CopyPath: setClipboardString(v.selectedPaths.join("\n"))
   of DuplicateSelection: app.submit(Copy, v.selectedPaths)
   of PasteHere, MoveHere:
-    let paths = readClipboard()
+    var cutSequence: uint32
+    let paths = readClipboard(addr cutSequence)
     if paths.len > 0:
-      app.submit(if cmd == MoveHere: Move else: Copy, paths)
+      when defined(windows): app.cutSequence = cutSequence
+      app.submit(if cmd == MoveHere or cutSequence != 0: Move else: Copy, paths)
     else:
-      v.browser.error = "Copy files in Floppy or Finder first."
+      v.browser.error = "Copy files in Floppy or " & SystemBrowser & " first."
   of SelectEverything:
     v.selection.clear()
     for i in 0 ..< v.browser.listing.entries.len:
@@ -151,9 +177,16 @@ proc keys(app: Desktop) =
   let w = app.window
   template v: untyped = app.view
   let
-    cmd = w.buttonDown[KeyLeftSuper] or w.buttonDown[KeyRightSuper]
+    cmd =
+      when defined(windows): w.buttonDown[KeyLeftControl] or w.buttonDown[KeyRightControl]
+      else: w.buttonDown[KeyLeftSuper] or w.buttonDown[KeyRightSuper]
     shift = w.buttonDown[KeyLeftShift] or w.buttonDown[KeyRightShift]
-  if cmd and (w.buttonPressed[KeyW] or w.buttonPressed[KeyQ]):
+  when defined(windows):
+    if (w.buttonDown[KeyLeftAlt] or w.buttonDown[KeyRightAlt]) and w.buttonPressed[KeyF4]:
+      app.done = true
+      return
+  if cmd and not w.buttonDown[KeyRightAlt] and not w.buttonDown[KeyLeftAlt] and
+      (w.buttonPressed[KeyW] or w.buttonPressed[KeyQ]):
     app.done = true
     return
   if app.worker.busy: return
@@ -162,13 +195,12 @@ proc keys(app: Desktop) =
     v.command = shortcutCommand(w, inField)
   if v.command != NoCommand: return
   if w.buttonPressed[KeyEscape]:
-    if inField:
+    if inField: v.browser.setFileBrowserPath(v.browser.listing.path)
+    if v.searchOpen:
+      app.sk.closeSearch(w, v)
+    elif inField:
       app.sk.leaveEditor(w)
-      v.browser.setFileBrowserPath(v.browser.listing.path)
-    if v.search.len > 0:
-      v.clearSearch()
-      v.applyFilter()
-    elif not inField:
+    else:
       v.selection.clear()
     v.browser.error.setLen(0)
     app.sk.requestFrame()
@@ -218,6 +250,9 @@ proc actions(app: Desktop) =
     app.sk.requestFrame()
   elif v.selection.dragRequested:
     discard startDrag(v.selectedPaths)
+    when defined(windows):
+      # OLE consumes the release inside its modal loop.
+      if app.window.buttonDown[MouseLeft]: app.window.forceButtonReleased(MouseLeft)
   elif v.selection.openRequested:
     app.dispatch(OpenSelection)
   else:
@@ -230,15 +265,17 @@ proc frame(app: Desktop) =
   let w = app.window
   try:
     app.receive()
-    if app.preview != nil and not app.preview.running: app.stopPreview()
-    app.view.command = menuCommand()
+    when defined(macosx):
+      if app.preview != nil and not app.preview.running: app.stopPreview()
+      app.view.command = menuCommand()
     app.keys()
     if not w.minimized and app.sk.needsFrame(w):
       app.draw()
       w.swapBuffers()
-      updateMenus(app.view.selection.indices.len, editing() or app.worker.busy,
-        app.view.showHidden, app.view.browser.listMode,
-        app.view.history.back.len > 0, app.view.history.forward.len > 0)
+      when defined(macosx):
+        updateMenus(app.view.selection.indices.len, editing() or app.worker.busy,
+          app.view.showHidden, app.view.browser.listMode,
+          app.view.history.back.len > 0, app.view.history.forward.len > 0)
     app.actions()
     if not app.worker.busy and not editing() and not dragActive() and
         not w.buttonDown[MouseLeft] and app.view.browser.error.len == 0 and
@@ -280,9 +317,18 @@ proc runDesktop*() =
     elif folder.len == 0 and not arg.startsWith("-"): folder = arg
     else: quit(Usage, 1)
   if folder.len == 0:
-    folder = if getAppDir().endsWith(".app/Contents/MacOS"): getHomeDir() else: getCurrentDir()
+    when defined(windows):
+      folder = getHomeDir()
+    else:
+      folder = if getAppDir().endsWith(".app/Contents/MacOS"): getHomeDir() else: getCurrentDir()
+  when defined(windows):
+    startShell()
+    defer: stopShell()
   let w = newWindow("Floppy", ivec2(1080, 704), visible = capture.len == 0, vsync = false)
   defer: w.close()
+  when defined(windows):
+    const disk = staticRead("../../data/floppy.svg")
+    w.icon = decodeImage(disk).resize(64, 64)
   app.window = w
   w.size = (vec2(1080, 704) * max(1'f, w.contentScale)).ivec2
   w.makeContextCurrent()
@@ -294,16 +340,17 @@ proc runDesktop*() =
   app.sk.renderMode = OnDemandRender
   app.worker.start()
   defer:
-    watch(nil)
+    when defined(windows): watch("")
+    else: watch(nil)
     app.worker.close()
-    app.stopPreview()
+    when defined(macosx): app.stopPreview()
     app.sk.closeFileBrowser(w, app.view.browser)
   app.view.browser.setFileBrowserPath(folder)
   app.navigate(folder)
   if capture.len > 0:
     app.screenshot(capture)
     return
-  installMenus()
+  when defined(macosx): installMenus()
   w.onFileDropPaths = proc(paths: seq[string]) =
     if not dragActive() and not app.worker.busy and app.view.browser.listing.path.len > 0:
       app.dropped = paths

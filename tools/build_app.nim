@@ -1,8 +1,8 @@
 ## Run with `nim r -d:release tools/build_app.nim` from the project root.
 import std/[os, osproc], pixie
 
-when not defined(macosx):
-  {.error: "Build Floppy.app on macOS.".}
+when not (defined(macosx) or defined(windows)):
+  {.error: "Build Floppy on Windows or macOS.".}
 
 const
   Root = currentSourcePath().parentDir.parentDir
@@ -52,7 +52,44 @@ proc buildIcon*(output, resources: string) =
   runTool("iconutil", ["--convert", "icns", "--output",
     resources / "Floppy.icns", icons])
 
-when isMainModule:
+when defined(windows):
+  proc windowsIcon(): string =
+    ## ICO can store PNG frames. Build the directory, then append the pixels.
+    const sizes = [16, 24, 32, 48, 64, 128, 256]
+    let disk = readImage(Root / "data/floppy.svg")
+    var pixels: string
+    proc littleEndian(n, bytes: int): string =
+      for i in 0 ..< bytes: result.add(char((n shr (8 * i)) and 255))
+    result = "\0\0\1\0" & littleEndian(sizes.len, 2)
+    for size in sizes:
+      let
+        png = disk.resize(size, size).encodeImage(PngFormat)
+        side = char(size and 255)
+        offset = 6 + 16 * sizes.len + pixels.len
+      result.add($side & side & "\0\0\1\0\32\0")
+      result.add(littleEndian(png.len, 4) & littleEndian(offset, 4))
+      pixels.add(png)
+    result.add(pixels)
+
+when isMainModule and defined(windows):
+  let
+    output = Root / "bin"
+    cache = output / "app_cache"
+    icon = cache / "floppy.ico"
+    script = cache / "floppy.rc"
+    resource = cache / "floppy.res.o"
+    executable = output / "floppy.exe"
+  createDir(cache)
+  writeFile(icon, windowsIcon())
+  writeFile(script, "1 ICON \"floppy.ico\"\n")
+  runTool("windres", ["-I", cache, "-i", script, "-O", "coff", "-o", resource])
+  runTool("nim", ["c", "-d:release", "--app:gui", "--nimcache:" & cache,
+    "--passL:" & quoteShell(resource), "-o:" & executable, "src/floppy.nim"])
+  copyFile(Root / "LICENSE", output / "LICENSE")
+  for notice in walkFiles(Root / "data/OFL-*.txt"):
+    copyFile(notice, output / notice.extractFilename)
+  echo "Built ", executable
+elif isMainModule:
   let
     output = Root / "bin"
     app = output / "Floppy.app"

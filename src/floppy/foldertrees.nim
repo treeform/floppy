@@ -20,7 +20,7 @@ type
     root: string
     folders: seq[FolderListing]
 
-proc folderPath(path: string): string {.raises: [].} =
+proc folderPath*(path: string): string {.raises: [].} =
   ## Match Windows separators without changing literal POSIX filenames.
   if '\\' in path and path.windowsAbsolute():
     path.replace('\\', '/')

@@ -267,11 +267,12 @@ proc drawTree*(
     height = max(1'f, bounds.h - top - 8)
     width = bounds.w - 16
     count = view.tree.rows.len
+  let currentFolder = folderPath(view.listing.path)
   if view.revealFolder:
     view.revealFolder = false
     let frame = frameStates.mgetOrPut(TreeFrame, FrameState())
     for index, row in view.tree.rows:
-      if row.path == view.listing.path:
+      if row.path == currentFolder:
         let offset = index.float32 * rowHeight
         frame.scrollPos.y = clamp(frame.scrollPos.y,
           max(0'f, offset + rowHeight - height), offset)
@@ -320,7 +321,7 @@ proc drawTree*(
             indent = min(row.depth.float32 * 14, width - disclosure - 92)
             start = indent + disclosure
             nameWidth = width - start - 32
-            current = row.path == view.listing.path
+            current = row.path == currentFolder
             active = enabled and not view.loading
             key = "folder " & row.path
           group key:
@@ -409,7 +410,9 @@ proc drawEntries*(
     rightPressed = window.buttonPressed[MouseRight]
     nowMs = getMonoTime().ticks div 1_000_000
     extend = window.buttonDown[KeyLeftShift] or window.buttonDown[KeyRightShift]
-    toggle = window.buttonDown[KeyLeftSuper] or window.buttonDown[KeyRightSuper]
+    toggle =
+      when defined(windows): window.buttonDown[KeyLeftControl] or window.buttonDown[KeyRightControl]
+      else: window.buttonDown[KeyLeftSuper] or window.buttonDown[KeyRightSuper]
     width = area.w
     actionWidth = if desktop: 0'f elif touchSize: 44'f else: 36'f
     details = detailWidths(width)

@@ -1,0 +1,66 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <g>
+    <linearGradient id="shell" x1="300" y1="104" x2="594" y2="910" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#6188ff"/>
+      <stop offset="0.43" stop-color="#3d60ef"/>
+      <stop offset="1" stop-color="#3636bd"/>
+    </linearGradient>
+    <linearGradient id="edge" x1="110" y1="220" x2="914" y2="850" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#94c3ff"/>
+      <stop offset="0.5" stop-color="#5574ef"/>
+      <stop offset="1" stop-color="#3d4cd1"/>
+    </linearGradient>
+    <linearGradient id="steel" x1="320" y1="130" x2="722" y2="316" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#d9e0ef"/>
+      <stop offset="0.28" stop-color="#f8fbff"/>
+      <stop offset="0.44" stop-color="#dce2f1"/>
+      <stop offset="0.72" stop-color="#a5b0ca"/>
+      <stop offset="1" stop-color="#d5dbed"/>
+    </linearGradient>
+    <linearGradient id="paper" x1="510" y1="492" x2="510" y2="926" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#fffdf5"/>
+      <stop offset="1" stop-color="#efe5d7"/>
+    </linearGradient>
+    <linearGradient id="sticker" x1="245" y1="510" x2="762" y2="524" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#ff8263"/>
+      <stop offset="1" stop-color="#ff4f61"/>
+    </linearGradient>
+  </g>
+
+  <!-- Molded blue shell with the write-protect corner clipped. -->
+  <path fill="#1c247d" d="M98 271Q98 104 265 104H736Q784 104 816 136L894 214Q926 246 926 294V767Q926 938 755 938H269Q98 938 98 767Z"/>
+  <path fill="url(#edge)" d="M98 263Q98 96 265 96H736Q784 96 816 128L894 206Q926 238 926 286V754Q926 923 757 923H267Q98 923 98 754Z"/>
+  <path fill="url(#shell)" d="M106 265Q106 105 266 105H736Q779 105 810 136L887 213Q918 244 918 286V754Q918 914 758 914H266Q106 914 106 754Z"/>
+
+  <!-- Steel shutter slides in a recessed channel. -->
+  <path fill="#333ca8" d="M244 96H760V351Q760 398 713 398H291Q244 398 244 351Z"/>
+  <path fill="#273191" d="M244 96H760V344Q760 391 713 391H291Q244 391 244 344Z"/>
+  <path fill="#6577aa" d="M318 96H755V341Q755 384 712 384H361Q318 384 318 341Z"/>
+  <path fill="url(#steel)" d="M318 96H755V337Q755 377 715 377H358Q318 377 318 337Z"/>
+  <path fill="#ffffff" d="M318 96H755V104H318Z"/>
+  <rect x="566" y="134" width="116" height="208" rx="14" fill="#edf0ff"/>
+  <rect x="566" y="129" width="116" height="209" rx="14" fill="#172364"/>
+  <rect x="571" y="140" width="106" height="198" rx="10" fill="#29389b"/>
+
+  <!-- A warm paper label and a small smile. -->
+  <path fill="#263394" d="M213 911V506Q213 449 270 449H754Q811 449 811 506V911Q781 923 751 923H273Q243 923 213 911Z"/>
+  <path fill="url(#paper)" d="M224 914V510Q224 461 273 461H751Q800 461 800 510V914Q781 923 749 923H275Q243 923 224 914Z"/>
+  <path fill="url(#sticker)" d="M224 550V510Q224 461 273 461H751Q800 461 800 510V550Z"/>
+  <g fill="#1c265c">
+    <rect x="359" y="635" width="49" height="85" rx="24.5"/>
+    <rect x="616" y="635" width="49" height="85" rx="24.5"/>
+  </g>
+  <path d="M425 766C465 825 559 825 599 766C611 748 585 730 573 748C547 789 477 789 451 748C439 730 413 748 425 766Z" fill="#1c265c"/>
+  <g fill="#ffae93">
+    <rect x="302" y="736" width="82" height="32" rx="16"/>
+    <rect x="640" y="736" width="82" height="32" rx="16"/>
+  </g>
+  <g fill="#6678ed">
+    <rect x="139" y="734" width="51" height="51" rx="10"/>
+    <rect x="834" y="734" width="51" height="51" rx="10"/>
+  </g>
+  <g fill="#172579">
+    <rect x="139" y="729" width="51" height="51" rx="10"/>
+    <rect x="834" y="729" width="51" height="51" rx="10"/>
+  </g>
+</svg>
